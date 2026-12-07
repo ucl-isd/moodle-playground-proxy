@@ -19,12 +19,27 @@ async function ask(base, timeout) {
 }
 
 // Returns { blockedAfter, server, body } on a 429, or { problem }.
+// 15 requests a second is 900 a minute, over the 600 a minute rule. Sending
+// them all at once would finish before Cloudflare's counting catches up, which
+// can lag a few seconds.
 export async function checkRateLimit(
   base,
-  { tries = 800, batchSize = 10, timeout = TIMEOUT_MS } = {},
+  {
+    tries = 1200,
+    batchSize = 15,
+    batchEveryMs = 1000,
+    timeout = TIMEOUT_MS,
+  } = {},
 ) {
+  const started = Date.now();
+  let batches = 0;
   let asked = 0;
   while (asked < tries) {
+    const wait = started + batches * batchEveryMs - Date.now();
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    batches++;
     const batch = Math.min(batchSize, tries - asked);
     let answers;
     try {
